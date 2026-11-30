@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .engine import APPROACHES, approach_name
 from .llm_factory import llm_text
+from .words import cars
 
 CONGESTION_QUEUE = 12  # a line longer than this is "stuck" — checker flags it
 
@@ -44,10 +45,10 @@ def build_plan(snapshot, current_green):
 def _snapshot_words(snap):
     b = snap["busiest"]
     return (
-        f"It is tick {snap['tick']}. {snap['total_waiting']} cars are waiting in total. "
-        f"The busiest road is {approach_name(b['junction'], b['approach'])} with {b['count']} cars waiting. "
+        f"It is tick {snap['tick']}. {cars(snap['total_waiting'])} waiting in total. "
+        f"The busiest road is {approach_name(b['junction'], b['approach'])} with {cars(b['count'])} waiting. "
         f"On average each car that passed waited {snap['avg_wait_seconds']} seconds. "
-        f"{snap['vehicles_completed']} cars have passed so far."
+        f"{cars(snap['vehicles_completed'])} passed so far."
         + (
             f" An ambulance is waiting on {approach_name(snap['emergency_at']['junction'], snap['emergency_at']['approach'])}."
             if snap.get("emergency_active")
@@ -112,7 +113,7 @@ def build_graph():
                 "agent": "signal",
                 "message": (
                     f"Green light plan: {approach_name(b['junction'], b['approach'])} has the longest line "
-                    f"({b['count']} cars), so it gets the green light now."
+                    f"({cars(b['count'])}), so it gets the green light now."
                 ),
             }
         )
@@ -151,7 +152,7 @@ def build_graph():
                 {
                     "agent": "monitoring",
                     "message": (
-                        f"Checker warning: {approach_name(b['junction'], b['approach'])} has {b['count']} cars "
+                        f"Checker warning: {approach_name(b['junction'], b['approach'])} has {cars(b['count'])} "
                         "in line. That is too many. I asked the team to make a fresh plan on the next tick."
                     ),
                 }

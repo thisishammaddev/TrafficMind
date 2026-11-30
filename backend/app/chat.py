@@ -12,6 +12,7 @@ Order of answering (same proven pattern as ReliefNet):
 
 from .engine import approach_name
 from .llm_factory import MockLLM, llm_text
+from .words import ambulances, cars, has_have, is_are
 
 KNOWLEDGE = """
 TrafficMind is an Agent Based Modeling semester project: a smart city traffic
@@ -55,7 +56,7 @@ def live_number_answer(message, sim):
     """Answer number questions from live state. Returns None if not a number question."""
     q = message.lower()
     if sim is None:
-        if any(w in q for w in ["how many", "how much", "queue", "wait", "busiest", "passed", "ambulance", "tick", "green"]):
+        if any(w in q for w in ["how many", "how much", "queue", "wait", "busiest", "passed", "gone", "through", "finished", "ambulance", "tick", "green"]):
             return (
                 "No simulation is running right now, so I have no live numbers yet. "
                 "First make a simulation with the New Simulation button, press Start, and then ask me again."
@@ -76,31 +77,51 @@ def live_number_answer(message, sim):
                     else "But this is Baseline mode, so the lights do not change for it. It waits in line like everyone else."
                 )
             )
+        n = m["emergency_passed"]
         return (
-            f"No ambulance is out right now. {m['emergency_passed']} ambulance(s) have already passed, "
+            f"No ambulance is out right now. {ambulances(n)} {has_have(n)} already passed, "
             f"and on average they waited {m['emergency_wait_seconds']} seconds. "
             "You can press the Send Ambulance button to send one."
         )
     if any(w in q for w in ["busiest", "worst road", "most busy", "longest line", "longest queue"]):
+        tw = snap["total_waiting"]
         return (
             f"The busiest road right now is {approach_name(b['junction'], b['approach'])} "
-            f"with {b['count']} cars in line. In total {snap['total_waiting']} cars are waiting."
+            f"with {cars(b['count'])} in line. In total {cars(tw)} {is_are(tw)} waiting (tick {snap['tick']})."
         )
     if "queue" in q or "in line" in q or "waiting" in q and "how many" in q:
         parts = []
         for jid, qs in snap["queues"].items():
             parts.append(f"{jid}: north {qs['north']}, east {qs['east']}, south {qs['south']}, west {qs['west']}")
-        return "Cars in line right now — " + "; ".join(parts) + f". Total waiting: {snap['total_waiting']} cars."
+        return "Cars in line right now — " + "; ".join(parts) + f". Total waiting: {cars(snap['total_waiting'])}."
     if "average wait" in q or "avg wait" in q or ("wait" in q and "long" in q):
         return (
             f"The average wait is {m['avg_wait_seconds']} seconds for cars that already passed. "
             f"Cars still in line have waited about {snap['avg_wait_waiting_seconds']} seconds on average. "
-            f"The longest line right now has {snap['max_queue']} cars."
+            f"The longest line right now has {cars(snap['max_queue'])}."
         )
-    if any(w in q for w in ["how many cars", "passed", "completed", "through"]):
+    if any(
+        w in q
+        for w in [
+            "how many cars",
+            "passed",
+            "completed",
+            "through",
+            "gone through",
+            "gone past",
+            "finished",
+            "crossed",
+            "how many have",
+            "how many went",
+            "how many are done",
+            "done so far",
+        ]
+    ):
+        done = m["vehicles_completed"]
+        waiting = snap["total_waiting"]
         return (
-            f"So far {m['vehicles_completed']} cars have passed through the junctions. "
-            f"{snap['total_waiting']} cars are still waiting, and it is tick {snap['tick']}."
+            f"So far {cars(done)} {has_have(done)} passed through the junctions. "
+            f"{cars(waiting)} {is_are(waiting)} still waiting, and it is tick {snap['tick']}."
         )
     if "tick" in q:
         nxt = sim.state()["coordination"]["next_coordination_tick"]
@@ -131,10 +152,11 @@ def _fallback_answer(message, sim):
         )
     snap = _snap(sim)
     b = snap["busiest"]
+    done = snap["vehicles_completed"]
     return (
-        f"Here is what is happening now (tick {snap['tick']}): {snap['vehicles_completed']} cars have passed, "
-        f"{snap['total_waiting']} are waiting, and the average wait is {snap['avg_wait_seconds']} seconds. "
-        f"The busiest road is {approach_name(b['junction'], b['approach'])} with {b['count']} cars in line."
+        f"Here is what is happening now (tick {snap['tick']}): {cars(done)} {has_have(done)} passed, "
+        f"{cars(snap['total_waiting'])} {is_are(snap['total_waiting'])} waiting, and the average wait is {snap['avg_wait_seconds']} seconds. "
+        f"The busiest road is {approach_name(b['junction'], b['approach'])} with {cars(b['count'])} in line."
     )
 
 

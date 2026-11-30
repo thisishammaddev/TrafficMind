@@ -9,9 +9,12 @@ import uuid
 from .agents_graph import build_plan, run_coordination
 from .engine import APPROACHES, TICK_SECONDS, approach_name, make_engine
 from .llm_factory import pop_llm_events
+from .words import cars, has_have, is_are, its_their, seconds
 
 COORDINATION_EVERY = 5
 BASELINE_PHASE_TICKS = 3  # fixed-time signals: 30 seconds per road, always
+
+_activity = itertools.count(1)  # stamps each sim whenever it is used
 
 
 def fixed_plan(tick, junctions):
@@ -29,6 +32,7 @@ class Simulation:
         self.rush_hour = rush_hour
         self.seed = seed if seed is not None else 42
         self.engine = make_engine(seed=self.seed, demand=demand, rush_hour=rush_hour)
+        self.last_active = 0  # activity stamp; the chatbot answers from the most recently used sim
         self.status = "idle"  # idle | running | paused
         self.log = []
         self.history = []
@@ -59,12 +63,14 @@ class Simulation:
 
     def _monitoring_line(self, snap):
         b = snap["busiest"]
+        done = snap["vehicles_completed"]
+        waiting = snap["total_waiting"]
         return (
-            f"Tick {snap['tick']} done. {snap['vehicles_completed']} cars have passed so far. "
+            f"Tick {snap['tick']} done. {cars(done)} {has_have(done)} passed so far. "
             f"Average wait is {snap['avg_wait_seconds']} seconds. "
-            f"{snap['total_waiting']} cars are still waiting. "
+            f"{cars(waiting)} {is_are(waiting)} still waiting. "
             + (
-                f"The busiest road is {approach_name(b['junction'], b['approach'])} with {b['count']} cars in line."
+                f"The busiest road is {approach_name(b['junction'], b['approach'])} with {cars(b['count'])} in line."
                 if b["count"] > 0
                 else "All roads are clear."
             )
@@ -75,6 +81,7 @@ class Simulation:
         spot = self.engine.spawn_emergency()
         if spot is None:
             return None
+        self.last_active = next(_activity)
         self._log(
             self.tick,
             "emergency",
@@ -89,6 +96,7 @@ class Simulation:
 
     # -- stepping ---------------------------------------------------------
     def step(self):
+        self.last_active = next(_activity)
         eng = self.engine
         snap_before = eng.snapshot()
         next_tick = self.tick + 1
@@ -140,7 +148,7 @@ class Simulation:
                     next_tick,
                     "signal",
                     f"Green light stays with the longest line: {approach_name(b['junction'], b['approach'])} "
-                    f"has {b['count']} cars waiting. (fast rule path — agents talk to the AI again on tick "
+                    f"has {cars(b['count'])} waiting. (fast rule path — agents talk to the AI again on tick "
                     f"{self.next_coordination_tick})",
                 )
 
@@ -150,17 +158,18 @@ class Simulation:
             emergency_priority=(self.mode == "trafficmind"),
         )
         if facts.get("rerouted"):
+            n = facts["rerouted"]
             self._log(
                 self.tick,
                 "vehicle",
-                f"{facts['rerouted']} cars moved to a less busy road because their road was too full.",
+                f"{cars(n)} moved to a less busy road because {its_their(n)} road was too full.",
             )
         if facts.get("emergency_passed"):
             waits = eng.emergency_waits
             self._log(
                 self.tick,
                 "emergency",
-                f"The ambulance passed the junction. It waited only {waits[-1] * TICK_SECONDS} seconds.",
+                f"The ambulance passed the junction. It waited only {seconds(waits[-1] * TICK_SECONDS)}.",
             )
 
         snap = eng.snapshot()
@@ -216,12 +225,23 @@ def create_simulation(demand=5, rush_hour=False, mode="trafficmind", seed=None):
     if seed is None:
         seed = 1000 + next(_counter)
     sim = Simulation(demand=demand, rush_hour=rush_hour, mode=mode, seed=seed)
+    sim.last_active = next(_activity)
     _sims[sim.id] = sim
     return sim
 
 
 def get_simulation(sid):
     return _sims.get(sid)
+
+
+def latest_simulation():
+    """The simulation the user most recently made or ran — the chatbot's
+    fallback when the id it was given is stale (e.g. the page was opened
+    before a backend restart, or an old tab). None only when the server
+    truly holds no simulation at all."""
+    if not _sims:
+        return None
+    return max(_sims.values(), key=lambda s: s.last_active)
 
 
 def list_simulations():
