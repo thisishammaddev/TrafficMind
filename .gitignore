@@ -1,0 +1,13 @@
+.env
+*.env
+!.env.example
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+*.db
+backend/sumo/grid.net.xml
+backend/sumo/grid.rou.xml
+backend/sumo/grid.sumocfg
+.DS_Store
