@@ -1,0 +1,31 @@
+@import "tailwindcss";
+body{margin:0;font-family:system-ui,sans-serif}
+
+/* Vehicles glide between ticks */
+.veh{transition:transform .85s ease}
+
+/* Emergency vehicle pulse */
+@keyframes pulse-ring{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 13px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}
+.emergency-pulse{animation:pulse-ring 1.2s ease-out infinite}
+
+/* Status dot pulse */
+@keyframes dot-pulse{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
+.dot-pulse{animation:dot-pulse 1.4s ease-in-out infinite}
+
+/* KPI value change animation */
+@keyframes kpi-pop{0%{transform:scale(1.28)}100%{transform:scale(1)}}
+.kpi-pop{animation:kpi-pop .45s ease}
+
+/* Toast entrance */
+@keyframes toast-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.toast-in{animation:toast-in .25s ease}
+
+/* Chat panel: slide-in entrance */
+@keyframes chat-in{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.chat-in{animation:chat-in .22s ease}
+
+/* Chat typing indicator */
+.typing-dots span{width:7px;height:7px;border-radius:9999px;background:#94a3b8;display:inline-block;animation:typing-bounce 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:.15s}
+.typing-dots span:nth-child(3){animation-delay:.3s}
+@keyframes typing-bounce{0%,60%,100%{transform:none}30%{transform:translateY(-5px)}}
