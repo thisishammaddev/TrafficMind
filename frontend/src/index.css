@@ -1,8 +1,8 @@
 @import "tailwindcss";
 body{margin:0;font-family:system-ui,sans-serif}
 
-/* Vehicles glide between ticks */
-.veh{transition:transform .85s ease}
+/* Vehicles glide between ticks — linear, like real driving, not a jump */
+.veh{transition:transform .8s linear}
 
 /* Emergency vehicle pulse */
 @keyframes pulse-ring{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 13px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}

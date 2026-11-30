@@ -357,7 +357,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="xl:col-span-2 bg-white rounded-xl shadow p-3 flex flex-col">
+          <div className="xl:col-span-2 bg-white rounded-xl shadow p-3 flex flex-col min-w-0">
             <h2 className="font-bold text-slate-800">Agent activity (live)</h2>
             <p className="text-[11px] text-slate-500 mb-2">Newest first • purple LLM = agents really talked to the AI • grey RULES = quick step using the last plan</p>
             <div className="space-y-2 overflow-y-auto pr-1" style={{ maxHeight: 560 }}>
@@ -379,7 +379,7 @@ export default function App() {
                       {isFast && <span className="text-[10px] font-bold bg-slate-400 text-white rounded px-1.5 py-0.5">RULES</span>}
                       {isFallback && <span className="text-[10px] font-bold bg-amber-500 text-white rounded px-1.5 py-0.5">FALLBACK</span>}
                     </div>
-                    <span className="text-slate-800">{e.message}</span>
+                    <span className="text-slate-800 break-words [overflow-wrap:anywhere]">{e.message}</span>
                   </div>
                 );
               })}
