@@ -52,7 +52,7 @@ slow provider can never freeze the simulation.
 
 Both engines sit behind one interface and produce the exact same state, so
 the agents, API and dashboard never know which one is running
-(`TRAFFIC_ENGINE=sumo|python|auto`; `auto` = SUMO if installed, else Python).
+(`TRAFFIC_ENGINE=sumo|python|auto`. This project runs with `python` everywhere — local and cloud — so no SUMO install is needed. `auto`/`sumo` only if you personally want to try the real SUMO program.)
 
 1. **Python engine** (`backend/app/engine.py`) — a pure-Python traffic
    model: 4 junctions in a 2×2 grid, each with 4 approach roads. Cars
@@ -152,7 +152,7 @@ npm run dev        # open http://localhost:5173
 The frontend talks to `http://localhost:8000` by default. For a deployed
 backend set `VITE_API_URL` (see `frontend/.env.example`).
 
-### 4) Optional: the real SUMO engine
+### 4) SUMO — NOT needed, skip this section
 
 1. Install Eclipse SUMO and set `SUMO_HOME` to its folder.
 2. `cd backend/sumo && python generate_network.py` (builds the network).
