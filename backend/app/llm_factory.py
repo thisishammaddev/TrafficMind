@@ -69,7 +69,7 @@ def get_llm():
             from langchain_openai import ChatOpenAI
 
             return ChatOpenAI(
-                model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
                 api_key=os.getenv("GROQ_API_KEY"),
                 base_url="https://api.groq.com/openai/v1",
                 temperature=0.2,
@@ -104,7 +104,7 @@ def get_llm():
 
 def llm_info():
     if os.getenv("GROQ_API_KEY"):
-        return {"provider": "groq", "model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"), "free": True}
+        return {"provider": "groq", "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "free": True}
     if os.getenv("GOOGLE_API_KEY"):
         return {"provider": "google-gemini", "model": os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"), "free": True}
     if os.getenv("OPENROUTER_API_KEY"):

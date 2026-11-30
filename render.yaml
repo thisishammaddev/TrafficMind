@@ -11,7 +11,7 @@ services:
       - key: TRAFFIC_ENGINE
         value: python
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: GEMINI_MODEL
         value: gemini-3.1-flash-lite
       - key: OPENROUTER_MODEL
