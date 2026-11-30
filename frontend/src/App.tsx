@@ -33,6 +33,13 @@ const AGENT_COLORS: Record<string, string> = {
   system: "bg-slate-100 text-slate-600", llm: "bg-amber-100 text-amber-800",
 };
 
+// Numbers the way people read them: at most one decimal place, never raw
+// float noise like 3.699999999999988.
+const fmt1 = (n: number) => {
+  const v = Math.round(Number(n) * 10) / 10;
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+};
+
 async function api(path: string, method = "GET", body?: any) {
   const r = await fetch(`${API}${path}`, {
     method, headers: { "Content-Type": "application/json" },
@@ -59,7 +66,6 @@ export default function App() {
   const [flash, setFlash] = useState<{ id: string; kind: "ok" | "err" } | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [compare, setCompare] = useState<CompareData>(null);
-  const busyRef = useRef(false);
   const simRef = useRef<SimState | null>(null);
   const prevMetrics = useRef<Metrics | null>(null);
   const [deltas, setDeltas] = useState<Partial<Record<keyof Metrics, number>>>({});
@@ -75,7 +81,7 @@ export default function App() {
     if (prevMetrics.current && st.tick !== simRef.current?.tick) {
       const d: Partial<Record<keyof Metrics, number>> = {};
       (Object.keys(st.metrics) as (keyof Metrics)[]).forEach((k) => {
-        const diff = Number(st.metrics[k]) - Number(prevMetrics.current![k]);
+        const diff = Math.round((Number(st.metrics[k]) - Number(prevMetrics.current![k])) * 10) / 10;
         if (diff !== 0 && typeof st.metrics[k] === "number") d[k] = diff;
       });
       setDeltas(d);
@@ -98,22 +104,39 @@ export default function App() {
     return () => { stop = true; clearInterval(iv); };
   }, []);
 
-  const act = useCallback(async (id: string, label: string, fn: () => Promise<any>, okMsg?: (r: any) => string) => {
-    if (busyRef.current) return;
-    busyRef.current = true; setBusy(id);
-    try {
-      const r = await fn();
-      setFlash({ id, kind: "ok" });
-      if (okMsg) toast("ok", okMsg(r));
-      return r;
-    } catch (e: any) {
-      setFlash({ id, kind: "err" });
-      toast("err", `${label} failed — ${e.message || "backend not reachable."}`);
-    } finally {
-      busyRef.current = false; setBusy(null);
-      setTimeout(() => setFlash(null), 1200);
-    }
-  }, [toast]);
+  // Every button press runs through this one queue, in the order pressed.
+  // A press is NEVER silently dropped (the old code returned without a word
+  // whenever the play loop was mid-step, so buttons felt dead): the press
+  // shows its spinner at once, waits its turn behind whatever is running,
+  // then does its work and reports with a toast.
+  const chainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingActions = useRef(0);
+  const enqueue = useCallback((fn: () => Promise<any>) => {
+    const run = chainRef.current.then(fn, fn);
+    chainRef.current = run.catch(() => {});
+    return run;
+  }, []);
+
+  const act = useCallback((id: string, label: string, fn: () => Promise<any>, okMsg?: (r: any) => string | void) => {
+    pendingActions.current += 1;
+    setBusy(id); // spinner the moment the button is pressed
+    return enqueue(async () => {
+      try {
+        const r = await fn();
+        setFlash({ id, kind: "ok" });
+        const msg = okMsg ? okMsg(r) : undefined;
+        if (msg) toast("ok", msg);
+        return r;
+      } catch (e: any) {
+        setFlash({ id, kind: "err" });
+        toast("err", `${label} failed — ${e.message || "backend not reachable."}`);
+      } finally {
+        pendingActions.current -= 1;
+        if (pendingActions.current <= 0) { pendingActions.current = 0; setBusy(null); }
+        setTimeout(() => setFlash(null), 1200);
+      }
+    });
+  }, [enqueue, toast]);
 
   const createSim = useCallback(async () => {
     const doCreate = () => api("/simulations", "POST", { vehicle_demand: demand, rush_hour: rush, mode });
@@ -136,31 +159,54 @@ export default function App() {
       toast("ok", `Tick ${st.tick} complete — the agents talked to the AI brain.`);
   }, [applyState, toast]);
 
-  // Play loop
+  // Play loop: a steady clock, not a frantic interval. Each cycle sends one
+  // batch through the same queue the buttons use (so a press during play is
+  // never lost, and a slow AI tick never piles up), then waits out the rest
+  // of the period. 0.5x = 1 tick every 2 seconds, 1x = 1 tick a second,
+  // 2x = 2 ticks a second, 3x = 3 ticks a second.
   useEffect(() => {
     if (!running) return;
     let stop = false;
-    const iv = setInterval(async () => {
-      if (stop || busyRef.current) return;
-      busyRef.current = true;
-      try { await stepOnce(true); } catch { setRunning(false); toast("err", "Playing stopped — backend not reachable."); }
-      busyRef.current = false;
-    }, Math.max(250, 900 / speed));
-    return () => { stop = true; clearInterval(iv); };
-  }, [running, speed, stepOnce, toast]);
+    const batch = speed >= 1 ? Math.round(speed) : 1;
+    const period = speed >= 1 ? 1000 : 1000 / speed;
+    const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+    (async () => {
+      while (!stop) {
+        const t0 = Date.now();
+        if (pendingActions.current === 0) {
+          const ok = await enqueue(async () => {
+            const s = simRef.current;
+            if (!s) return true;
+            try {
+              const st = await api(`/simulations/${s.id}/steps`, "POST", { ticks: batch });
+              applyState(st);
+              return true;
+            } catch { return false; }
+          });
+          if (stop) break;
+          if (!ok) { setRunning(false); toast("err", "Playing stopped — backend not reachable."); break; }
+        }
+        const wait = period - (Date.now() - t0);
+        if (wait > 0) await sleep(wait);
+      }
+    })();
+    return () => { stop = true; };
+  }, [running, speed, enqueue, applyState, toast]);
 
   const phase = useMemo(() => {
     if (!sim) return { dot: "bg-slate-400", text: "No simulation yet — make one with the New Simulation button." };
+    const passed = sim.metrics.vehicles_completed;
+    const avg = Math.round(sim.metrics.avg_wait_seconds);
     if (sim.metrics.emergency_active)
-      return { dot: "bg-red-500 dot-pulse", text: "Ambulance coming! The Emergency Agent asked for a green light on its road." };
+      return { dot: "bg-red-500 dot-pulse", text: "Ambulance on the road! It gets green lights first." };
     if (running)
-      return { dot: "bg-emerald-500 dot-pulse", text: `Running — fast tick ${sim.tick + 1} (rules working, agents talk to the AI again at tick ${sim.coordination.next_coordination_tick})` };
+      return { dot: "bg-emerald-500 dot-pulse", text: `Running — tick ${sim.tick}. ${passed} cars have passed. Average wait is ${avg} seconds.` };
     if (busy === "steps" || busy === "step")
-      return { dot: "bg-amber-500 dot-pulse", text: `Stepping — tick ${sim.tick + 1} is being worked out…` };
+      return { dot: "bg-amber-500 dot-pulse", text: `Working out tick ${sim.tick + 1}…` };
     if (sim.tick > 0 && sim.metrics.total_waiting === 0)
-      return { dot: "bg-indigo-500", text: `All clear — no cars are waiting at tick ${sim.tick}.` };
+      return { dot: "bg-indigo-500", text: `All clear at tick ${sim.tick} — no cars are waiting. ${passed} cars passed in total.` };
     if (sim.status === "paused" || sim.tick > 0)
-      return { dot: "bg-amber-500", text: `Paused at tick ${sim.tick}. Press Start to keep going.` };
+      return { dot: "bg-amber-500", text: `Paused at tick ${sim.tick}. ${passed} cars passed, average wait ${avg} seconds. Press Start to keep going.` };
     return { dot: "bg-slate-400", text: "Ready — press Start or Step +1." };
   }, [sim, running, busy]);
 
@@ -178,7 +224,7 @@ export default function App() {
         <div className="flex items-baseline gap-2">
           <span key={String(value)} className="kpi-pop inline-block text-2xl font-bold text-slate-800">{value}</span>
           {d !== undefined && d !== 0 && (
-            <span className={`text-xs font-bold ${good ? "text-emerald-600" : "text-red-500"}`}>{d > 0 ? `▲ ${d}` : `▼ ${Math.abs(d)}`}</span>
+            <span className={`text-xs font-bold ${good ? "text-emerald-600" : "text-red-500"}`}>{d > 0 ? `▲ ${fmt1(d)}` : `▼ ${fmt1(Math.abs(d))}`}</span>
           )}
         </div>
       </div>
@@ -200,8 +246,8 @@ export default function App() {
     if (!compare) return "";
     const b = compare.baseline.final, t = compare.trafficmind.final;
     const waitCut = b.avg_wait_seconds > 0 ? Math.round((1 - t.avg_wait_seconds / b.avg_wait_seconds) * 100) : 0;
-    return `TrafficMind wins: cars waited ${waitCut}% less time on average (${t.avg_wait_seconds}s vs ${b.avg_wait_seconds}s), ` +
-      `and the ambulance waited only ${t.emergency_wait_seconds} seconds instead of ${b.emergency_wait_seconds} seconds.`;
+    return `TrafficMind wins: cars waited ${waitCut}% less time on average (${fmt1(t.avg_wait_seconds)}s vs ${fmt1(b.avg_wait_seconds)}s), ` +
+      `and the ambulance waited only ${fmt1(t.emergency_wait_seconds)} seconds instead of ${fmt1(b.emergency_wait_seconds)} seconds.`;
   }, [compare]);
 
   return (
@@ -234,7 +280,7 @@ export default function App() {
         </div>
         <label className="flex items-center gap-2 text-sm cursor-pointer">
           <input type="checkbox" checked={rush} onChange={(e) => setRush(e.target.checked)} className="accent-indigo-500 w-4 h-4" />
-          Rush hour (almost double the cars)
+          Rush hour (many more cars)
         </label>
         <div>
           <div className="text-xs font-semibold text-slate-300 mb-1">Mode</div>
@@ -274,15 +320,36 @@ export default function App() {
           <div className="text-xs font-semibold text-slate-300 mb-1">Playback speed</div>
           <div className="grid grid-cols-4 gap-1 bg-slate-800 rounded-lg p-1">
             {[0.5, 1, 2, 3].map((s) => (
-              <button key={s} onClick={() => setSpeed(s)} className={`rounded-md py-1.5 text-xs font-semibold active:scale-95 transition ${speed === s ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-700"}`}>{s}×</button>
+              <button key={s} onClick={() => { setSpeed(s); toast("info", `Playback speed ${s}×${s >= 1 ? ` — about ${s} tick${s > 1 ? "s" : ""} every second.` : " — about 1 tick every 2 seconds."}`); }} className={`rounded-md py-1.5 text-xs font-semibold active:scale-95 transition ${speed === s ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-700"}`}>{s}×</button>
             ))}
           </div>
         </div>
-        <button disabled={!sim || busy !== null || sim?.metrics.emergency_active}
-          onClick={() => act("emergency", "Send Ambulance", async () => { const st = await api(`/simulations/${sim!.id}/emergency`, "POST"); applyState(st); return st; },
-            () => mode === "trafficmind" ? "Ambulance sent! The Emergency Agent is asking for its green light." : "Ambulance sent. In Baseline mode it gets no special help — watch it wait.")}
+        <button disabled={!sim || busy !== null}
+          onClick={() => {
+            if (sim?.metrics.emergency_active) { toast("info", "An ambulance is already on the road — watch it pass first."); return; }
+            act("emergency", "Send Ambulance", async () => {
+              try {
+                const st = await api(`/simulations/${sim!.id}/emergency`, "POST");
+                applyState(st);
+                return st;
+              } catch (e: any) {
+                // One is already out (the screen had not caught up yet):
+                // that is information, not an error.
+                if (String(e.message || "").includes("already")) {
+                  toast("info", "An ambulance is already on the road — watch it pass first.");
+                  return null;
+                }
+                throw e;
+              }
+            }, (st) => {
+              if (!st) return undefined;
+              return sim!.mode === "trafficmind"
+                ? "Ambulance sent! Watch the red-and-white vehicle — it gets green lights first."
+                : "Ambulance sent. In Baseline mode it gets no special help — watch it wait in line.";
+            });
+          }}
           className={btnCls("emergency", "w-full bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg py-2.5")}>
-          {spin("emergency", sim?.metrics.emergency_active ? "Ambulance is out…" : "+ Send Ambulance", "Sending…")}
+          {spin("emergency", "+ Send Ambulance", "Sending…")}
         </button>
         <button disabled={!sim || busy !== null} onClick={() => act("reset", "Reset", async () => { const st = await api(`/simulations/${sim!.id}/reset`, "POST"); applyState(st); setRunning(false); }, () => "Simulation reset — back to tick 0.")}
           className={btnCls("reset", "w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg py-2.5")}>
@@ -312,13 +379,12 @@ export default function App() {
             {sim && <span className="ml-auto flex gap-1.5 text-[11px]">
               <span className="bg-slate-100 rounded-full px-2 py-0.5">Mode: {sim.mode === "trafficmind" ? "TrafficMind" : "Baseline"}</span>
               <span className="bg-slate-100 rounded-full px-2 py-0.5">Engine: {sim.engine}</span>
-              <span className="bg-slate-100 rounded-full px-2 py-0.5">AI talk: tick {sim.coordination.last_coordination_tick} → next {sim.coordination.next_coordination_tick}</span>
             </span>}
           </div>
           {sim && (
             <div className="mt-2 space-y-1">
               <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-indigo-500 transition-all" style={{ width: `${Math.min(100, (sim.tick / 60) * 100)}%` }} /></div>
-              <div className="flex justify-between text-[11px] text-slate-500"><span>Tick {sim.tick} (1 tick = 10 seconds of traffic)</span><span>{sim.metrics.vehicles_completed} cars passed</span></div>
+              <div className="flex justify-between text-[11px] text-slate-500"><span>Tick {sim.tick} • the agents check the plan every 5 ticks</span><span>{sim.metrics.vehicles_completed} cars passed</span></div>
             </div>
           )}
         </div>
@@ -327,10 +393,10 @@ export default function App() {
         {sim && (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
             {kpi("Cars passed", sim.metrics.vehicles_completed, "vehicles_completed")}
-            {kpi("Average wait", `${sim.metrics.avg_wait_seconds}s`, "avg_wait_seconds", true)}
+            {kpi("Average wait", `${fmt1(sim.metrics.avg_wait_seconds)}s`, "avg_wait_seconds", true)}
             {kpi("Longest line", sim.metrics.max_queue, "max_queue", true)}
             {kpi("Cars waiting now", sim.metrics.total_waiting, "total_waiting", true)}
-            {kpi("Ambulances passed", `${sim.metrics.emergency_passed} (wait ${sim.metrics.emergency_wait_seconds}s)`, "emergency_passed")}
+            {kpi("Ambulances passed", `${sim.metrics.emergency_passed} (wait ${fmt1(sim.metrics.emergency_wait_seconds)}s)`, "emergency_passed")}
           </div>
         )}
 
@@ -415,8 +481,8 @@ export default function App() {
                     return (
                       <tr key={r.label} className="border-b last:border-0">
                         <td className="py-1.5 font-medium text-slate-700">{r.label}</td>
-                        <td className={`py-1.5 ${bWins ? "font-bold text-emerald-600" : "text-slate-600"}`}>{r.b}{r.unit}</td>
-                        <td className={`py-1.5 ${tWins ? "font-bold text-emerald-600" : "text-slate-600"}`}>{r.t}{r.unit}</td>
+                        <td className={`py-1.5 ${bWins ? "font-bold text-emerald-600" : "text-slate-600"}`}>{fmt1(r.b)}{r.unit}</td>
+                        <td className={`py-1.5 ${tWins ? "font-bold text-emerald-600" : "text-slate-600"}`}>{fmt1(r.t)}{r.unit}</td>
                       </tr>
                     );
                   })}
