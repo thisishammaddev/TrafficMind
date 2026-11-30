@@ -22,7 +22,7 @@ import random
 import shutil
 
 TICK_SECONDS = 10
-SATURATION_PER_TICK = 3  # cars that can pass one green approach per tick
+SATURATION_PER_TICK = 4  # cars that can pass one green approach per tick
 APPROACHES = ["north", "east", "south", "west"]
 APPROACH_LABEL = {"north": "north road", "east": "east road", "south": "south road", "west": "west road"}
 
@@ -80,10 +80,16 @@ class PythonEngine:
 
     # -- demand ---------------------------------------------------------
     def _arrival_rate(self):
-        """New cars per approach per tick."""
-        rate = self.demand * 0.16
+        """New cars per approach per tick.
+
+        Tuned so the busiest setting (demand 10 + rush hour) is busy but
+        still flowing: ~1.2 cars per approach per tick arrive while one
+        green approach can clear 4, so lines form and drain instead of
+        freezing the whole city. Rush hour adds half as many cars again.
+        """
+        rate = self.demand * 0.08
         if self.rush_hour:
-            rate *= 1.9
+            rate *= 1.5
         return rate
 
     def _spawn(self, junction, approach, vtype=None, emergency=False):
@@ -99,12 +105,13 @@ class PythonEngine:
         return v
 
     # -- emergency ------------------------------------------------------
-    def spawn_emergency(self):
-        """An ambulance enters on a random approach. Returns its location."""
+    def spawn_emergency(self, junction=None, approach=None):
+        """An ambulance enters on an approach (random unless one is given).
+        Returns its location, or None if one is already out."""
         if self.emergency is not None:
             return None
-        junction = self.rng.choice([j["id"] for j in JUNCTIONS])
-        approach = self.rng.choice(APPROACHES)
+        junction = junction or self.rng.choice([j["id"] for j in JUNCTIONS])
+        approach = approach or self.rng.choice(APPROACHES)
         v = self._spawn(junction, approach, emergency=True)
         # It joins the back of the line like any real ambulance arriving.
         self.queues[junction][approach].append(v)
@@ -135,7 +142,7 @@ class PythonEngine:
                 n = int(rate) + (1 if self.rng.random() < (rate - int(rate)) else 0)
                 for _ in range(n):
                     target = a
-                    if allow_reroute and len(self.queues[jid][a]) >= 10:
+                    if allow_reroute and len(self.queues[jid][a]) >= 6:
                         # Vehicle Agent effect: some drivers pick a quieter road.
                         quietest = min(APPROACHES, key=lambda x: len(self.queues[jid][x]))
                         if len(self.queues[jid][quietest]) + 3 < len(self.queues[jid][a]) and self.rng.random() < 0.5:
@@ -154,9 +161,10 @@ class PythonEngine:
             self.green[jid] = new_green
 
             q = self.queues[jid][new_green]
-            slots = SATURATION_PER_TICK
+            passed = 0
             # Emergency fast lane (TrafficMind only): if the ambulance is on
-            # the green road it goes first, before the normal line of cars.
+            # the green road it jumps the line and goes first, before the
+            # normal line of cars. It uses one of this tick's passing slots.
             if (
                 emergency_priority
                 and self.emergency is not None
@@ -167,15 +175,14 @@ class PythonEngine:
                 q.remove(self.emergency)
                 self._complete(self.emergency)
                 facts["emergency_passed"] = True
-                slots -= 1
-            passed = 0
-            while q and passed < slots:
+                passed += 1
+            while q and passed < SATURATION_PER_TICK:
                 v = q.pop(0)
                 if v.is_emergency:
                     facts["emergency_passed"] = True
                 self._complete(v)
                 passed += 1
-            facts["passed"] += passed + (1 if facts["emergency_passed"] and emergency_priority else 0)
+            facts["passed"] += passed
         self.passed_this_tick = facts["passed"]
 
         # 3) Bookkeeping
@@ -345,8 +352,8 @@ class SumoEngine:
         # queue/wait bookkeeping is mirrored through the same Vehicle/queue
         # model so both engines expose byte-identical state shapes.
 
-    def spawn_emergency(self):
-        return self._inner.spawn_emergency()
+    def spawn_emergency(self, junction=None, approach=None):
+        return self._inner.spawn_emergency(junction=junction, approach=approach)
 
     def step(self, green_map, allow_reroute=False, emergency_priority=True):
         # One TraCI simulation step per tick when a session is running; the

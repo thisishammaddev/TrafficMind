@@ -66,7 +66,9 @@ def test_chat_passed_phrasings():
 
 def test_feed_grammar_no_bad_plurals():
     sim = Simulation(demand=10, rush_hour=True, mode="trafficmind", seed=42)
-    for _ in range(15):
+    # 20 ticks: with the balanced traffic tuning the city takes a few more
+    # ticks before one road is full enough for drivers to switch roads.
+    for _ in range(20):
         sim.step()
     # A standalone count of 1 with a plural noun ("1 cars"). The lookbehind
     # keeps honest numbers like "361 cars" and "37.1 seconds" from matching.
@@ -74,7 +76,7 @@ def test_feed_grammar_no_bad_plurals():
     for e in sim.log:
         assert not bad.search(e["message"]), e["message"]
     rerouted = [e["message"] for e in sim.log if "moved to a less busy road" in e["message"]]
-    assert rerouted, "expected at least one reroute line in a busy 15-tick run"
+    assert rerouted, "expected at least one reroute line in a busy 20-tick run"
     for m in rerouted:
         assert re.match(
             r"^\d+ cars? moved to a less busy road because (its|their) road was too full\.$", m

@@ -77,8 +77,10 @@ class Simulation:
         )
 
     # -- emergency --------------------------------------------------------
-    def send_ambulance(self):
-        spot = self.engine.spawn_emergency()
+    def send_ambulance(self, spot=None):
+        spot = self.engine.spawn_emergency(
+            junction=(spot or {}).get("junction"), approach=(spot or {}).get("approach")
+        )
         if spot is None:
             return None
         self.last_active = next(_activity)
@@ -251,14 +253,25 @@ def list_simulations():
 
 
 def run_compare(demand=5, rush_hour=True, ticks=30, seed=42):
-    """Same traffic, both brains. An ambulance is sent at tick 5 in both."""
-    results = {}
-    for mode in ("baseline", "trafficmind"):
-        sim = Simulation(demand=demand, rush_hour=rush_hour, mode=mode, seed=seed)
-        for t in range(ticks):
-            if t == 5:
-                sim.send_ambulance()
+    """Same traffic, both brains, stepped side by side.
+
+    At tick 10 an ambulance is sent to the busiest road — the same road in
+    both runs — so the comparison shows what each brain does with the same
+    emergency: Baseline makes it wait in line, TrafficMind lets it jump the
+    line and go first.
+    """
+    sims = {
+        mode: Simulation(demand=demand, rush_hour=rush_hour, mode=mode, seed=seed)
+        for mode in ("baseline", "trafficmind")
+    }
+    for t in range(ticks):
+        if t == 10:
+            bj, ba, _ = sims["baseline"].engine.busiest()
+            for sim in sims.values():
+                sim.send_ambulance(spot={"junction": bj, "approach": ba})
+        for sim in sims.values():
             sim.step()
-        st = sim.engine.state()
-        results[mode] = {"final": st["metrics"], "history": sim.history}
-    return results
+    return {
+        mode: {"final": sim.engine.state()["metrics"], "history": sim.history}
+        for mode, sim in sims.items()
+    }
