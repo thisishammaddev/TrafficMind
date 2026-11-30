@@ -131,9 +131,11 @@ def compare(body: CompareBody):
 def chat(body: ChatBody):
     sim = sim_mod.get_simulation(body.simulation_id) if body.simulation_id else None
     if sim is None:
-        sims = sim_mod.list_simulations()
-        if sims:
-            sim = sim_mod.get_simulation(sims[-1]["id"])
+        # The id was missing or stale (old tab, backend restarted and this is
+        # a fresh page state, ...). Answer from the simulation the user most
+        # recently made or ran instead of claiming there is none. Only when
+        # the server truly holds no simulation do we say so.
+        sim = sim_mod.latest_simulation()
     return {"reply": chat_reply(body.message, sim)}
 
 
