@@ -1,0 +1,155 @@
+import asyncio
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from . import simulation as sim_mod
+from .chat import chat_reply
+from .engine import engine_info
+from .llm_factory import llm_info
+
+app = FastAPI(title="TrafficMind — Multi-Agent Traffic Simulation")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class CreateBody(BaseModel):
+    vehicle_demand: int = 5
+    rush_hour: bool = False
+    mode: str = "trafficmind"
+
+
+class StepsBody(BaseModel):
+    ticks: int = 3
+
+
+class CompareBody(BaseModel):
+    vehicle_demand: int = 5
+    rush_hour: bool = True
+    ticks: int = 30
+
+
+class ChatBody(BaseModel):
+    message: str
+    simulation_id: str | None = None
+
+
+def _get(sid):
+    sim = sim_mod.get_simulation(sid)
+    if sim is None:
+        raise HTTPException(404, "Simulation not found")
+    return sim
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "llm": llm_info(), "engine": engine_info(), "langgraph": True}
+
+
+@app.post("/simulations")
+def create(body: CreateBody):
+    mode = body.mode if body.mode in ("trafficmind", "baseline") else "trafficmind"
+    sim = sim_mod.create_simulation(
+        demand=max(1, min(body.vehicle_demand, 10)), rush_hour=body.rush_hour, mode=mode
+    )
+    return sim.state()
+
+
+@app.get("/simulations")
+def list_sims():
+    return sim_mod.list_simulations()
+
+
+@app.get("/simulations/{sid}/state")
+def state(sid: str):
+    return _get(sid).state()
+
+
+@app.get("/simulations/{sid}/log")
+def log(sid: str):
+    return _get(sid).log
+
+
+@app.post("/simulations/{sid}/start")
+def start(sid: str):
+    sim = _get(sid)
+    sim.status = "running"
+    return sim.state()
+
+
+@app.post("/simulations/{sid}/pause")
+def pause(sid: str):
+    sim = _get(sid)
+    sim.status = "paused"
+    return sim.state()
+
+
+@app.post("/simulations/{sid}/step")
+def step(sid: str):
+    return _get(sid).step()
+
+
+@app.post("/simulations/{sid}/steps")
+def steps(sid: str, body: StepsBody):
+    return _get(sid).steps(body.ticks)
+
+
+@app.post("/simulations/{sid}/reset")
+def reset(sid: str):
+    old = _get(sid)
+    sim = sim_mod.create_simulation(demand=old.demand, rush_hour=old.rush_hour, mode=old.mode)
+    sim_mod._sims.pop(sim.id, None)  # drop the fresh id; keep the old one
+    sim.id = old.id
+    sim_mod._sims[old.id] = sim
+    return sim.state()
+
+
+@app.post("/simulations/{sid}/emergency")
+def emergency(sid: str):
+    sim = _get(sid)
+    spot = sim.send_ambulance()
+    if spot is None:
+        raise HTTPException(409, "An ambulance is already out")
+    st = sim.state()
+    st["emergency_started"] = spot
+    return st
+
+
+@app.post("/compare")
+def compare(body: CompareBody):
+    return sim_mod.run_compare(
+        demand=max(1, min(body.vehicle_demand, 10)), rush_hour=body.rush_hour, ticks=max(5, min(body.ticks, 60))
+    )
+
+
+@app.post("/chat")
+def chat(body: ChatBody):
+    sim = sim_mod.get_simulation(body.simulation_id) if body.simulation_id else None
+    if sim is None:
+        sims = sim_mod.list_simulations()
+        if sims:
+            sim = sim_mod.get_simulation(sims[-1]["id"])
+    return {"reply": chat_reply(body.message, sim)}
+
+
+@app.websocket("/ws/{sid}")
+async def ws(websocket: WebSocket, sid: str):
+    await websocket.accept()
+    sim = sim_mod.get_simulation(sid)
+    if sim is None:
+        await websocket.close(code=4404)
+        return
+    last_tick = -1
+    try:
+        while True:
+            if sim.tick != last_tick or sim.status == "running":
+                await websocket.send_json(sim.state())
+                last_tick = sim.tick
+            await asyncio.sleep(1.0)
+    except WebSocketDisconnect:
+        return
