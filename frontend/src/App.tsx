@@ -311,7 +311,7 @@ export default function App() {
             className={btnCls("step", "bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg py-2.5")}>
             {spin("step", "Step +1", "Stepping…")}
           </button>
-          <button disabled={!sim || busy !== null} onClick={() => act("steps", "Step ×3", async () => { const st = await api(`/simulations/${sim!.id}/steps`, "POST", { ticks: 3 }); applyState(st); }, (st) => `Moved to tick ${st.tick}.`)}
+          <button disabled={!sim || busy !== null} onClick={() => act("steps", "Step ×3", async () => { const st = await api(`/simulations/${sim!.id}/steps`, "POST", { ticks: 3 }); applyState(st); return st; }, (st) => `Moved to tick ${st.tick}.`)}
             className={btnCls("steps", "bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg py-2.5")}>
             {spin("steps", "Step ×3", "Stepping…")}
           </button>
