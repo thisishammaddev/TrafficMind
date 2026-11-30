@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TrafficMind 2x2 grid: 4 signalised junctions (J1..J4) + 8 entry points.
+     J1 top-left, J2 top-right, J3 bottom-left, J4 bottom-right. -->
+<nodes>
+  <node id="J1" x="0"   y="100" type="traffic_light"/>
+  <node id="J2" x="200" y="100" type="traffic_light"/>
+  <node id="J3" x="0"   y="-100" type="traffic_light"/>
+  <node id="J4" x="200" y="-100" type="traffic_light"/>
+  <node id="N_J1" x="0"   y="220" type="priority"/>
+  <node id="N_J2" x="200" y="220" type="priority"/>
+  <node id="W_J1" x="-120" y="100" type="priority"/>
+  <node id="E_J2" x="320" y="100" type="priority"/>
+  <node id="W_J3" x="-120" y="-100" type="priority"/>
+  <node id="E_J4" x="320" y="-100" type="priority"/>
+  <node id="S_J3" x="0"   y="-220" type="priority"/>
+  <node id="S_J4" x="200" y="-220" type="priority"/>
+</nodes>

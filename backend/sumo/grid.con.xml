@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Straight-through connections at each junction (approach -> opposite exit).
+     netconvert will add turning connections automatically where sensible. -->
+<connections>
+  <connection from="inN_J1" to="J1_J3"/>
+  <connection from="inW_J1" to="J1_J2"/>
+  <connection from="inN_J2" to="J2_J4"/>
+  <connection from="inE_J2" to="J2_J1"/>
+  <connection from="inW_J3" to="J3_J4"/>
+  <connection from="inS_J3" to="J3_J1"/>
+  <connection from="inE_J4" to="J4_J3"/>
+  <connection from="inS_J4" to="J4_J2"/>
+</connections>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Approach roads into each junction + roads between junctions (both ways). -->
+<edges>
+  <!-- Approaches -->
+  <edge id="inN_J1" from="N_J1" to="J1" type="city_road"/>
+  <edge id="inW_J1" from="W_J1" to="J1" type="city_road"/>
+  <edge id="inN_J2" from="N_J2" to="J2" type="city_road"/>
+  <edge id="inE_J2" from="E_J2" to="J2" type="city_road"/>
+  <edge id="inW_J3" from="W_J3" to="J3" type="city_road"/>
+  <edge id="inS_J3" from="S_J3" to="J3" type="city_road"/>
+  <edge id="inE_J4" from="E_J4" to="J4" type="city_road"/>
+  <edge id="inS_J4" from="S_J4" to="J4" type="city_road"/>
+  <!-- Between junctions -->
+  <edge id="J1_J2" from="J1" to="J2" type="city_road"/>
+  <edge id="J2_J1" from="J2" to="J1" type="city_road"/>
+  <edge id="J3_J4" from="J3" to="J4" type="city_road"/>
+  <edge id="J4_J3" from="J4" to="J3" type="city_road"/>
+  <edge id="J1_J3" from="J1" to="J3" type="city_road"/>
+  <edge id="J3_J1" from="J3" to="J1" type="city_road"/>
+  <edge id="J2_J4" from="J2" to="J4" type="city_road"/>
+  <edge id="J4_J2" from="J4" to="J2" type="city_road"/>
+  <!-- Exits (cars leave the grid) -->
+  <edge id="outN_J1" from="J1" to="N_J1" type="city_road"/>
+  <edge id="outW_J1" from="J1" to="W_J1" type="city_road"/>
+  <edge id="outN_J2" from="J2" to="N_J2" type="city_road"/>
+  <edge id="outE_J2" from="J2" to="E_J2" type="city_road"/>
+  <edge id="outW_J3" from="J3" to="W_J3" type="city_road"/>
+  <edge id="outS_J3" from="J3" to="S_J3" type="city_road"/>
+  <edge id="outE_J4" from="J4" to="E_J4" type="city_road"/>
+  <edge id="outS_J4" from="J4" to="S_J4" type="city_road"/>
+</edges>
