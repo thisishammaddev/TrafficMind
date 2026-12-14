@@ -18,7 +18,7 @@ type SimState = {
   log: { tick: number; agent: string; message: string }[];
   coordination: { last_coordination_tick: number; next_coordination_tick: number };
 };
-type Health = { status: string; llm: { provider: string; model: string; free: boolean }; engine: { engine: string; sumo_available: boolean } } | null;
+type Health = { status: string; llm: { provider: string; model: string; free: boolean }; engine: { engine: string; sumo_available: boolean }; langsmith_tracing?: boolean } | null;
 type Toast = { id: number; kind: "ok" | "err" | "info"; text: string };
 type CompareData = { baseline: { final: Metrics }; trafficmind: { final: Metrics } } | null;
 
@@ -268,6 +268,7 @@ export default function App() {
               <div>AI brain: {health.llm.provider} • {health.llm.model} (free)</div>
               <div>Engine: {health.engine.engine === "sumo" ? "Real SUMO simulator" : "Python traffic engine"}</div>
               <div>Agents: LangGraph team of 5</div>
+              <div>LangSmith tracing: {health.langsmith_tracing ? "on" : "off"}</div>
             </>
           )}
           {!healthOk && <div>Free servers sleep when idle. The first try can take about a minute.</div>}

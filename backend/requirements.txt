@@ -14,3 +14,9 @@ pytest
 httpx
 # Optional, only for the real SUMO engine on a machine with Eclipse SUMO:
 # traci (ships with SUMO itself — do NOT pip-install on the server)
+# MCP server (backend/mcp_server.py). Pinned below 2: v2 renamed the
+# FastMCP API this project uses.
+mcp>=1.2,<2
+# LangSmith tracing (optional; also pulled in by langchain, listed
+# explicitly because the tracing feature depends on it).
+langsmith

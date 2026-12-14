@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,9 +47,22 @@ def _get(sid):
     return sim
 
 
+def _langsmith_tracing() -> bool:
+    """True only when LangSmith tracing is switched on AND a key is set.
+    Boolean only — the key itself is never exposed."""
+    enabled = os.getenv("LANGSMITH_TRACING", "").strip().lower() in ("1", "true", "yes", "on")
+    return enabled and bool(os.getenv("LANGSMITH_API_KEY"))
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "llm": llm_info(), "engine": engine_info(), "langgraph": True}
+    return {
+        "status": "ok",
+        "llm": llm_info(),
+        "engine": engine_info(),
+        "langgraph": True,
+        "langsmith_tracing": _langsmith_tracing(),
+    }
 
 
 @app.post("/simulations")

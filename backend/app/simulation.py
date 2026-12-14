@@ -123,7 +123,12 @@ class Simulation:
                 )
         elif is_coordination:
             plan, messages, needs_replan = run_coordination(
-                snap_before, dict(eng.green), thread_id=f"trafficmind-{self.id}"
+                snap_before,
+                dict(eng.green),
+                thread_id=f"trafficmind-{self.id}",
+                mode=self.mode,
+                sim_id=self.id,
+                tick=next_tick,
             )
             self._plan = plan
             self.last_coordination_tick = next_tick

@@ -179,6 +179,62 @@ cd frontend && npm run build                    # type-check + build
 4. Ask the chatbot: *"Which road is the busiest?"* — it answers with the
    real live numbers.
 
+## MCP server — let an AI assistant drive TrafficMind
+
+MCP (Model Context Protocol) is a standard way for AI apps like Claude
+Desktop, Cursor, or VS Code to use tools from another program — this
+project offers TrafficMind itself as such a set of tools, so an AI
+assistant can create a simulation, step it, send an ambulance, run the
+Baseline-vs-TrafficMind comparison, and answer questions about the live
+traffic. It talks to the same backend the dashboard shows, so start the
+backend first, then run the MCP server:
+
+```bash
+cd backend
+uvicorn app.main:app          # terminal 1: the normal backend
+python mcp_server.py          # terminal 2: the MCP server (stdio)
+```
+
+If the backend is not at `http://127.0.0.1:8000`, set
+`TRAFFICMIND_API_URL` to its address (for example the Render URL).
+Tools: `backend_status`, `create_simulation`, `step_simulation`,
+`get_state`, `send_ambulance`, `run_comparison`, `ask_trafficmind`.
+
+Copy-paste config for Claude Desktop / Cursor (adjust the path):
+
+```json
+{
+  "mcpServers": {
+    "trafficmind": {
+      "command": "python",
+      "args": ["/path/to/TrafficMind/backend/mcp_server.py"],
+      "env": { "TRAFFICMIND_API_URL": "http://127.0.0.1:8000" }
+    }
+  }
+}
+```
+
+## LangSmith tracing — replay every agent meeting
+
+LangSmith records each agent coordination round (who said what, which
+plan was picked, how long the AI calls took) so you can replay and
+inspect it step by step in a web page — useful for debugging and for
+showing exactly how the agents work. It is optional and off by default;
+turn it on with three env vars in `backend/.env` (see `.env.example`):
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=            # your free key, see below
+LANGSMITH_PROJECT=trafficmind
+```
+
+Get a free key at [smith.langchain.com](https://smith.langchain.com) →
+Settings → API Keys. With tracing on, every coordination round appears
+in the `trafficmind` project as a `trafficmind-coordination` run tagged
+with the mode, simulation id, and tick. `GET /health` reports
+`"langsmith_tracing": true/false` (never the key), and the dashboard
+sidebar shows the same on/off line.
+
 ## Deployment notes
 
 - **Backend (Render):** root directory `backend`, build

@@ -193,12 +193,27 @@ def get_graph():
     return _GRAPH
 
 
-def run_coordination(snapshot, current_green, thread_id="sim"):
-    """One full agent coordination round. Returns (plan, messages, needs_replan)."""
+def run_coordination(snapshot, current_green, thread_id="sim", mode=None, sim_id=None, tick=None):
+    """One full agent coordination round. Returns (plan, messages, needs_replan).
+
+    The run_name/tags/metadata only label the run for LangSmith tracing
+    (active when LANGSMITH_TRACING=true and LANGSMITH_API_KEY are set);
+    with tracing off they change nothing.
+    """
     texts = _prefetch_llm_texts(snapshot)
     graph = get_graph()
+    metadata = {
+        key: value
+        for key, value in (("sim_id", sim_id), ("tick", tick), ("mode", mode))
+        if value is not None
+    }
     out = graph.invoke(
         {"snapshot": snapshot, "current_green": current_green, "texts": texts, "messages": []},
-        config={"configurable": {"thread_id": thread_id}},
+        config={
+            "configurable": {"thread_id": thread_id},
+            "run_name": "trafficmind-coordination",
+            "tags": ["trafficmind"] + ([mode] if mode else []),
+            "metadata": metadata,
+        },
     )
     return out.get("plan", {}), out.get("messages", []), bool(out.get("needs_replan"))
