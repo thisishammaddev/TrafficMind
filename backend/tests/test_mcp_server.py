@@ -24,6 +24,11 @@ EXPECTED_TOOLS = {
     "send_ambulance",
     "run_comparison",
     "ask_trafficmind",
+    # custom database tools (local SQLite history DB)
+    "simulation_stats",
+    "list_simulation_runs",
+    "best_simulation_run",
+    "comparison_history",
 }
 
 
@@ -54,7 +59,7 @@ def _number(pattern: str, text: str) -> float:
     return float(match.group(1))
 
 
-def test_tool_list_has_all_seven_tools():
+def test_tool_list_has_all_eleven_tools():
     tools = asyncio.run(mcp_server.mcp.list_tools())
     assert {tool.name for tool in tools} == EXPECTED_TOOLS
     # Docstrings are the tool descriptions the MCP client shows — every

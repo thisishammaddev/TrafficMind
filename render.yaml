@@ -16,5 +16,7 @@ services:
         value: gemini-3.1-flash-lite
       - key: OPENROUTER_MODEL
         value: openrouter/free
+      - key: RENDER_API_KEY
+        sync: false  # enables external Render MCP in POST /agent
       # Add GROQ_API_KEY / GOOGLE_API_KEY / OPENROUTER_API_KEY yourself in
       # the Render dashboard (free keys — never commit them).

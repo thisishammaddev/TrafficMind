@@ -273,6 +273,88 @@ async def ask_trafficmind(sim_id: str, question: str) -> str:
     return str(data.get("reply") or "TrafficMind had no answer for that question.")
 
 
+# --- Custom database tools: this MCP server connected to the local SQLite
+# history database (app/history_db.py). The backend stores every simulation
+# run and comparison there, so these tools answer from real stored data. ---
+try:
+    from app import history_db as _history
+except Exception:  # pragma: no cover - script run outside backend/
+    _history = None
+
+
+@mcp.tool()
+async def simulation_stats() -> str:
+    """Statistics from the local TrafficMind history database: how many
+    simulation runs are stored, total cars passed, average wait across all
+    runs, ambulances passed, and how many Baseline-vs-TrafficMind
+    comparisons TrafficMind has won."""
+    if _history is None:
+        return "The local history database is not available from here."
+    st = _history.run_stats()
+    return (
+        f"Stored in the local database: {st['runs']} simulation runs "
+        f"({st['smart_runs'] or 0} TrafficMind, {st['baseline_runs'] or 0} Baseline), "
+        f"{st['cars']} cars passed in total, average wait "
+        f"{_fmt_seconds(st['avg_wait'])} seconds across runs, "
+        f"{st['ambulances']} ambulances passed. "
+        f"Comparisons stored: {st['comparisons']}, TrafficMind won {st['comparison_wins']}."
+    )
+
+
+@mcp.tool()
+async def list_simulation_runs(limit: int = 10) -> str:
+    """List the most recent simulation runs stored in the local history
+    database, newest first, with mode, tick, cars passed and average wait."""
+    if _history is None:
+        return "The local history database is not available from here."
+    rows = _history.list_runs(limit)
+    if not rows:
+        return "No simulation runs are stored yet. Create and step a simulation first."
+    lines = [
+        f"{r['sim_id']} · {r['mode']} · tick {r['tick']} · "
+        f"{r['vehicles_completed']} cars passed · avg wait "
+        f"{_fmt_seconds(r['avg_wait_seconds'])}s · {r['updated_at']}"
+        for r in rows
+    ]
+    return "Recent stored runs:\n" + "\n".join(lines)
+
+
+@mcp.tool()
+async def best_simulation_run() -> str:
+    """The best run in the local history database: the stored simulation
+    with the lowest average waiting time, with its mode and numbers."""
+    if _history is None:
+        return "The local history database is not available from here."
+    r = _history.best_run()
+    if not r:
+        return "No finished runs are stored yet. Create and step a simulation first."
+    return (
+        f"Best stored run: {r['sim_id']} ({r['mode']}), tick {r['tick']}, "
+        f"average wait {_fmt_seconds(r['avg_wait_seconds'])} seconds, "
+        f"{r['vehicles_completed']} cars passed, "
+        f"{r['emergency_passed']} ambulances passed."
+    )
+
+
+@mcp.tool()
+async def comparison_history(limit: int = 10) -> str:
+    """Past Baseline-vs-TrafficMind comparisons stored in the local history
+    database: average waits, ambulance waits, and who won each time."""
+    if _history is None:
+        return "The local history database is not available from here."
+    rows = _history.list_comparisons(limit)
+    if not rows:
+        return "No comparisons are stored yet. Run a comparison first."
+    lines = [
+        f"#{r['id']} demand {r['demand']}, {r['ticks']} ticks: Baseline avg wait "
+        f"{_fmt_seconds(r['baseline_avg_wait'])}s vs TrafficMind "
+        f"{_fmt_seconds(r['trafficmind_avg_wait'])}s — winner: {r['winner']} "
+        f"({r['created_at']})"
+        for r in rows
+    ]
+    return "Stored comparisons:\n" + "\n".join(lines)
+
+
 if __name__ == "__main__":
     # stdio transport: the MCP client (Claude Desktop, Cursor, VS Code)
     # starts this file as a subprocess and talks to it over stdin/stdout.

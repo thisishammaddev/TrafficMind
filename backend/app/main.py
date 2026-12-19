@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import simulation as sim_mod
+from . import history_db
+from .agent_mcp import ask_agent
 from .chat import chat_reply
 from .engine import engine_info
 from .llm_factory import llm_info
@@ -62,6 +64,12 @@ def health():
         "engine": engine_info(),
         "langgraph": True,
         "langsmith_tracing": _langsmith_tracing(),
+        "mcp": {
+            "custom": "TrafficMind MCP + local SQLite history DB",
+            "external": "Render official MCP (read-only allowlist)",
+            "external_configured": bool(os.getenv("RENDER_API_KEY")),
+            "agent_endpoint": "POST /agent",
+        },
     }
 
 
@@ -71,7 +79,9 @@ def create(body: CreateBody):
     sim = sim_mod.create_simulation(
         demand=max(1, min(body.vehicle_demand, 10)), rush_hour=body.rush_hour, mode=mode
     )
-    return sim.state()
+    state = sim.state()
+    history_db.record_state(state)
+    return state
 
 
 @app.get("/simulations")
@@ -110,7 +120,9 @@ def step(sid: str):
 
 @app.post("/simulations/{sid}/steps")
 def steps(sid: str, body: StepsBody):
-    return _get(sid).steps(body.ticks)
+    state = _get(sid).steps(body.ticks)
+    history_db.record_state(state)
+    return state
 
 
 @app.post("/simulations/{sid}/reset")
@@ -136,9 +148,11 @@ def emergency(sid: str):
 
 @app.post("/compare")
 def compare(body: CompareBody):
-    return sim_mod.run_compare(
-        demand=max(1, min(body.vehicle_demand, 10)), rush_hour=body.rush_hour, ticks=max(5, min(body.ticks, 60))
-    )
+    demand = max(1, min(body.vehicle_demand, 10))
+    ticks = max(5, min(body.ticks, 60))
+    result = sim_mod.run_compare(demand=demand, rush_hour=body.rush_hour, ticks=ticks)
+    history_db.record_comparison(result, demand, body.rush_hour, ticks)
+    return result
 
 
 @app.post("/chat")
@@ -151,6 +165,24 @@ def chat(body: ChatBody):
         # the server truly holds no simulation do we say so.
         sim = sim_mod.latest_simulation()
     return {"reply": chat_reply(body.message, sim)}
+
+
+class AgentBody(BaseModel):
+    message: str
+
+
+@app.post("/agent")
+def agent(body: AgentBody):
+    """Dynamic MCP agent: discovers tools from the custom TrafficMind MCP
+    server (local SQLite history DB) and the external Render MCP server at
+    runtime, picks the ones fitting the question, and returns the answer
+    with a tools_used trace."""
+    return ask_agent(body.message)
+
+
+@app.get("/history/stats")
+def history_stats():
+    return history_db.run_stats()
 
 
 @app.websocket("/ws/{sid}")
