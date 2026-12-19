@@ -214,6 +214,41 @@ Copy-paste config for Claude Desktop / Cursor (adjust the path):
 }
 ```
 
+## Custom MCP + External MCP — the dynamic agent (POST /agent)
+
+TrafficMind integrates **two MCP servers**, and one agent uses tools from
+both at runtime, chosen per question:
+
+1. **Custom MCP server** (`backend/mcp_server.py`, stdio) — 11 tools. Seven
+   drive the live simulation (`backend_status`, `create_simulation`,
+   `step_simulation`, `get_state`, `send_ambulance`, `run_comparison`,
+   `ask_trafficmind`); four read the **local SQLite history database**
+   (`backend/trafficmind_history.db`, every run + comparison is stored):
+   `simulation_stats`, `list_simulation_runs`, `best_simulation_run`,
+   `comparison_history`.
+2. **External MCP server** — Render's official hosted MCP server
+   (`https://mcp.render.com/mcp`, streamable HTTP, `RENDER_API_KEY` bearer).
+   Read-only allowlist only (`list_services`, `list_deploys`, `get_service`,
+   `list_logs`, `get_metrics`, ...): the agent can observe the deployment,
+   never change it. Write tools are never called.
+
+`POST /agent` discovers both servers' tools at runtime (`tools/list`),
+picks the ones fitting the question, calls them, and returns the answer
+with a `tools_used` trace. Demo:
+
+```bash
+curl -X POST https://trafficmind-backend-2kpq.onrender.com/agent \
+  -H 'content-type: application/json' \
+  -d '{"message":"How many runs are stored, what is the best run, and is the Render service healthy?"}'
+```
+
+Expected: `tools_used` contains `custom/simulation_stats` (or
+`best_simulation_run`) **and** `external/list_services`. One setup step:
+set `RENDER_API_KEY` (Render dashboard → Account Settings → API Keys) as an
+environment variable on the backend service. Without it the agent still
+answers from the custom MCP + database and reports the external server as
+"not configured". `GET /health` shows `mcp.external_configured`.
+
 ## LangSmith tracing — replay every agent meeting
 
 LangSmith records each agent coordination round (who said what, which
